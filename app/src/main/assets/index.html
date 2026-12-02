@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>역치 사운드 트레이너</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one-column phone tool, sticky tab bar, three panels (측정 / 치료음 / 기록) */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --fg:#17211e; --muted:#5c6b66; --line:#d9e0dd;
+  --accent:#16695a; --accent-ink:#ffffff; --accent-soft:#dcefe9;
+  --right:#c8423b; --left:#2f5fb3; --warn:#9a6b00;
+  --sans:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101614; --surface:#18211e; --fg:#e6eeeb; --muted:#93a39d; --line:#2a3632;
+  --accent:#4fbfa6; --accent-ink:#0b1513; --accent-soft:#1d3a33;
+  --right:#f07a72; --left:#7fa6f0; --warn:#e0b350; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101614; --surface:#18211e; --fg:#e6eeeb; --muted:#93a39d; --line:#2a3632;
+  --accent:#4fbfa6; --accent-ink:#0b1513; --accent-soft:#1d3a33;
+  --right:#f07a72; --left:#7fa6f0; --warn:#e0b350; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+header .wrap{padding-block:12px 0}
+h1{font-size:18px;margin:0 0 10px;letter-spacing:-.01em}
+h1 small{font-weight:400;color:var(--muted);font-size:13px;margin-left:6px}
+nav{display:flex;gap:4px}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 4px;font:500 15px var(--sans);color:var(--muted);cursor:pointer}
+nav button[aria-selected="true"]{color:var(--accent);border-color:var(--accent)}
+section{display:flex;flex-direction:column;gap:14px;padding-top:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+h2{font-size:16px;margin:0}
+p{margin:0}
+.muted{color:var(--muted);font-size:13.5px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:500 15px var(--sans);padding:12px 16px;border-radius:10px;cursor:pointer;min-height:48px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.big{flex:1;font-size:17px;min-height:64px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,nav button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg label{flex:1;text-align:center;padding:10px 6px;cursor:pointer;font-size:14px;border-right:1px solid var(--line)}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg input:checked+span{color:var(--accent);font-weight:700}
+.seg label:has(input:checked){background:var(--accent-soft)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stage{display:flex;justify-content:space-between;align-items:baseline}
+.stage .now{font-size:28px;font-weight:700}
+.ear-R{color:var(--right)} .ear-L{color:var(--left)}
+.bar{height:8px;background:var(--accent-soft);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.pulse{width:14px;height:14px;border-radius:50%;background:var(--line)}
+.pulse.on{background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:6px 10px;font-size:13px;cursor:pointer}
+.chip:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.timer{font-size:44px;font-weight:500;text-align:center;letter-spacing:.02em}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.note{border-left:3px solid var(--warn);padding:2px 0 2px 10px;font-size:13.5px;color:var(--muted)}
+.tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--warn);font-weight:700}
+.confirm{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+svg text{fill:var(--muted);font-family:var(--mono);font-size:10px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{font:15px var(--sans);padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <h1>역치 사운드 트레이너<small>개인용</small></h1>
+  <nav role="tablist">
+    <button role="tab" id="tab-test" aria-selected="true" data-p="test">측정</button>
+    <button role="tab" id="tab-train" aria-selected="false" data-p="train">치료음</button>
+    <button role="tab" id="tab-log" aria-selected="false" data-p="log">기록</button>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<!-- 측정 -->
+<section id="p-test">
+  <div class="card" id="refCard" hidden>
+    <div class="row" style="justify-content:space-between"><h2>기준 볼륨</h2><span class="mono" id="devState" style="font-size:13px"></span></div>
+    <p class="muted">측정과 치료음 재생 때 앱이 미디어 볼륨을 이 칸수로 자동으로 맞추고, 끝나면 원래 볼륨으로 돌려놔요.</p>
+    <div class="row"><label for="refVol" class="muted">미디어 볼륨</label><select id="refVol"></select><span class="muted mono" id="refMax"></span></div>
+    <div class="row"><button class="btn" id="refTone">기준음 듣기</button><button class="btn" id="refUseNow">지금 볼륨으로 정하기</button></div>
+    <p class="muted" id="refHint">기준음은 늘 같은 크기의 1kHz 소리예요. 지난번과 비슷한 크기로 들리면 기준이 잘 맞는 거예요.</p>
+    <p class="note">이퀄라이저, 돌비 애트모스, Adapt Sound, 이어폰 앱의 음량 보정은 꺼 두세요. 기준 볼륨은 처음 정한 뒤 바꾸지 않는 게 좋아요.</p>
+  </div>
+
+  <div class="card" id="testSetup">
+    <h2>청력 역치 측정</h2>
+    <p class="muted">조용한 곳에서, 매번 <b>같은 이어폰</b>과 <b>같은 휴대폰 볼륨</b>으로 측정하세요. 측정값은 이 이어폰 기준의 상대값이라 볼륨이 바뀌면 비교가 어긋나요.</p>
+    <div class="row" id="volRow">
+      <label for="volNote" class="muted">사용할 볼륨 메모</label>
+      <input id="volNote" class="mono" style="flex:1;min-width:120px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg)" placeholder="예: 볼륨 8칸, 갤럭시 버즈">
+    </div>
+    <div class="seg" role="radiogroup" aria-label="측정할 귀">
+      <label><input type="radio" name="ears" id="ears-both" value="RL" checked><span>양쪽</span></label>
+      <label><input type="radio" name="ears" id="ears-r" value="R"><span>오른쪽</span></label>
+      <label><input type="radio" name="ears" id="ears-l" value="L"><span>왼쪽</span></label>
+    </div>
+    <button class="btn primary" id="startTest">측정 시작</button>
+    <p class="muted" id="setupHint">"삐-삐-삐" 소리가 나면 들렸는지 눌러 주세요. 한쪽 귀에 약 3~5분 걸려요.</p>
+  </div>
+
+  <div class="card" id="testRun" hidden>
+    <div class="stage">
+      <div><span class="muted">현재</span><div class="now"><span id="tEar"></span> · <span class="mono" id="tFreq"></span></div></div>
+      <div class="row" aria-hidden="true"><span class="pulse" id="p1"></span><span class="pulse" id="p2"></span><span class="pulse" id="p3"></span></div>
+    </div>
+    <div class="bar"><i id="tProg"></i></div>
+    <p class="muted" id="tHint">소리를 들려드리는 중…</p>
+    <div class="row">
+      <button class="btn big primary" id="yes" disabled>들렸어요</button>
+      <button class="btn big" id="no" disabled>안 들렸어요</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="replay" disabled>다시 듣기</button>
+      <button class="btn" id="abort">측정 중단</button>
+    </div>
+  </div>
+
+  <div class="card" id="testDone" hidden>
+    <h2>측정 완료</h2>
+    <p class="muted">결과는 기록 탭에 저장됐어요. 이제 치료음 탭에서 재생할 수 있어요.</p>
+    <div class="scroll"><table id="doneTable"></table></div>
+    <button class="btn primary" id="goTrain">치료음으로 이동</button>
+  </div>
+</section>
+
+<!-- 치료음 -->
+<section id="p-train" hidden>
+  <div class="card" id="batCard" hidden>
+    <h2>배터리 설정이 필요해요</h2>
+    <p class="muted">지금은 휴대폰이 배터리를 아끼려고 화면이 꺼진 뒤 이 앱을 끌 수 있어요. 아래 버튼을 눌러 <b>허용</b>을 눌러 주세요.</p>
+    <button class="btn primary" id="batBtn">배터리 최적화에서 빼기</button>
+    <p class="note">갤럭시라면 설정 → 배터리 → 백그라운드 사용량 제한에서 '절전/초절전 상태 앱'에 이 앱이 없는지도 확인해 주세요.</p>
+  </div>
+  <div class="card" id="stopCard" hidden>
+    <h2 id="stopTitle"></h2>
+    <p class="muted" id="stopMsg"></p>
+  </div>
+  <div class="card" id="noTest" hidden>
+    <h2>먼저 측정이 필요해요</h2>
+    <p class="muted">치료음은 측정한 역치 크기에 맞춰 재생돼요. 측정 탭에서 한 번 측정해 주세요.</p>
+  </div>
+  <div class="card" id="trainCard">
+    <h2>역치 수준 변조음</h2>
+    <p class="muted">측정한 역치 크기로, 소리 크기가 살짝 흔들리는 톤을 주파수와 귀를 번갈아 가며 들려줘요. 아주 작게 들리거나 거의 안 들리는 게 정상이에요.</p>
+    <div>
+      <p class="muted" style="margin-bottom:6px">재생할 주파수</p>
+      <div class="chips" id="freqChips"></div>
+    </div>
+    <div>
+      <label for="offset" class="muted">역치 대비 크기: <b class="mono" id="offsetVal">0 dB</b></label>
+      <input type="range" id="offset" min="-30" max="10" step="1" value="0">
+    </div>
+    <div class="row">
+      <label for="minutes" class="muted">재생 시간</label>
+      <select id="minutes"><option value="30">30분</option><option value="50">50분</option><option value="60" selected>60분</option></select>
+      <label class="chip"><input type="checkbox" id="wake" checked> 화면 켜두기</label>
+    </div>
+    <div class="timer mono" id="timer">60:00</div>
+    <p class="muted" id="nowPlaying" style="text-align:center">대기 중</p>
+    <div class="bar"><i id="trProg"></i></div>
+    <div class="row">
+      <button class="btn big primary" id="play">재생 시작</button>
+      <button class="btn big" id="stop" disabled>정지</button>
+    </div>
+    <p class="note">소리가 불편하게 크면 바로 정지하고 크기를 낮추세요. 음악과 함께 들어도 되지만, 측정과 같은 이어폰·볼륨을 쓰세요.</p>
+  </div>
+</section>
+
+<!-- 기록 -->
+<section id="p-log" hidden>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2>청력도</h2><span class="tag" id="sampleTag" hidden>예시 데이터</span></div>
+    <p class="muted">아래로 갈수록 더 큰 소리가 필요하다는 뜻이에요. 실선은 최근 측정, 점선은 첫 측정.</p>
+    <div class="scroll"><svg id="chart" viewBox="0 0 340 230" width="100%" role="img" aria-label="청력도"></svg></div>
+    <div class="row muted" style="font-size:13px"><span class="ear-R">● 오른쪽</span><span class="ear-L">✕ 왼쪽</span></div>
+  </div>
+  <div class="card">
+    <h2>측정 기록</h2>
+    <div class="scroll"><table id="histTable"></table></div>
+  </div>
+  <div class="card">
+    <h2>치료음 재생 기록</h2>
+    <p id="sessSummary" class="muted"></p>
+    <div class="scroll"><table id="sessTable"></table></div>
+  </div>
+  <div class="card">
+    <h2>데이터</h2>
+    <p class="muted">기록은 이 폰의 이 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라져요.</p>
+    <div class="confirm" id="delArea"><button class="btn" id="delBtn">모든 기록 지우기</button></div>
+  </div>
+</section>
+</main>
+
+<script>
+const FREQS=[1000,2000,3000,4000,6000,8000,500,250];
+const SORTED=[250,500,1000,2000,3000,4000,6000,8000];
+const EARNAME={R:"오른쪽",L:"왼쪽"};
+const KEY="tsc-trainer-v1";
+let store={tests:[],sessions:[],volNote:""};
+const N=window.Native||null;
+try{const s=N?N.load():localStorage.getItem(KEY); if(s) store=Object.assign(store,JSON.parse(s));}catch(e){}
+function save(){try{const j=JSON.stringify(store); if(N) N.save(j); else localStorage.setItem(KEY,j);}catch(e){}}
+const $=id=>document.getElementById(id);
+const fmtF=f=>f>=1000?(f/1000)+"k":String(f);
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+$("volNote").value=store.volNote||"";
+$("volNote").addEventListener("change",e=>{store.volNote=e.target.value;save()});
+
+/* tabs */
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.p)));
+function show(p){
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.p===p));
+  ["test","train","log"].forEach(k=>$("p-"+k).hidden=k!==p);
+  if(p==="train") renderTrain(); if(p==="log") renderLog();
+}
+
+/* audio */
+let ctx;
+function ac(){ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==="suspended") ctx.resume(); return ctx;}
+const dbToGain=db=>Math.pow(10,db/20);
+
+/* ---------- 기준 볼륨 (앱에서만) ---------- */
+const DEV={wired:"유선 이어폰 연결됨",bluetooth:"블루투스 이어폰 연결됨",usb:"USB 이어폰 연결됨",none:"이어폰 없음"};
+function devOk(){ if(!N) return true; const d=N.outputDevice(); $("devState").textContent=DEV[d]||d; $("devState").style.color=d==="none"?"var(--warn)":"var(--accent)"; return d!=="none"; }
+function initRef(){
+  if(!N) return;
+  $("refCard").hidden=false; $("volRow").hidden=true;
+  const max=N.getMaxVolume();
+  if(store.refVol==null||store.refVol>max){store.refVol=Math.max(1,Math.round(max*0.6));save();}
+  let o=""; for(let v=1;v<=max;v++) o+=`<option value="${v}">${v}칸</option>`;
+  $("refVol").innerHTML=o; $("refVol").value=store.refVol; $("refMax").textContent="/ "+max+"칸";
+  devOk();
+}
+$("refVol").onchange=e=>{store.refVol=+e.target.value;save();};
+$("refUseNow").onclick=()=>{store.refVol=Math.max(1,N.getVolume());save();$("refVol").value=store.refVol;$("refHint").textContent="지금 볼륨 "+store.refVol+"칸을 기준으로 정했어요.";};
+// 기준 볼륨으로 맞추고, 원래 볼륨을 돌려줌. 폰이 막으면 경고
+function applyRef(hintEl){
+  if(!N) return -1;
+  const prev=N.getVolume(), got=N.setVolume(store.refVol);
+  if(got!==store.refVol&&hintEl) hintEl.textContent=`휴대폰이 볼륨을 ${got}칸까지만 올렸어요. 볼륨 버튼으로 ${store.refVol}칸에 맞추거나, 기준을 ${got}칸 이하로 정해 주세요.`;
+  return prev;
+}
+function restoreVol(v){ if(N&&v>=0) N.setVolume(v); }
+$("refTone").onclick=()=>{
+  if(!devOk()){$("refHint").textContent="이어폰을 연결한 뒤 눌러 주세요.";return;}
+  const prev=applyRef($("refHint")), c=ac(), t0=c.currentTime+0.1;
+  const osc=c.createOscillator(), g=c.createGain(); osc.frequency.value=1000;
+  g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(dbToGain(-30),t0+0.05);
+  g.gain.setValueAtTime(dbToGain(-30),t0+1.95); g.gain.linearRampToValueAtTime(0,t0+2);
+  osc.connect(g).connect(c.destination); osc.start(t0); osc.stop(t0+2.1);
+  $("refTone").disabled=true;
+  setTimeout(()=>{restoreVol(prev);$("refTone").disabled=false;},2400);
+};
+
+/* ---------- 측정 ---------- */
+let T=null;
+$("startTest").onclick=()=>{
+  if(!devOk()){$("setupHint").textContent="이어폰이 연결되지 않았어요. 이어폰을 연결한 뒤 다시 눌러 주세요.";return;}
+  ac();
+  const ears=document.querySelector('input[name=ears]:checked').value.split("");
+  const steps=[]; ears.forEach(e=>FREQS.forEach(f=>steps.push({ear:e,f})));
+  T={steps,i:0,res:{R:{},L:{}},ears};
+  T.prevVol=applyRef($("setupHint"));
+  $("testSetup").hidden=true; $("testDone").hidden=true; $("testRun").hidden=false;
+  startStep();
+};
+function startStep(){
+  const s=T.steps[T.i];
+  T.level=-40; T.prevNo=false; T.hits={}; T.trials=0; T.ascHeard=[];
+  $("tEar").textContent=EARNAME[s.ear]; $("tEar").className="ear-"+s.ear;
+  $("tFreq").textContent=s.f+" Hz";
+  $("tProg").style.width=(T.i/T.steps.length*100)+"%";
+  present();
+}
+function setAns(on){["yes","no","replay"].forEach(id=>$(id).disabled=!on)}
+function present(){
+  setAns(false); $("tHint").textContent="소리를 들려드리는 중…";
+  const s=T.steps[T.i], c=ac(), t0=c.currentTime+0.25+Math.random()*0.5;
+  const osc=c.createOscillator(), g=c.createGain(), pan=c.createStereoPanner();
+  osc.frequency.value=s.f; pan.pan.value=s.ear==="R"?1:-1; g.gain.value=0;
+  osc.connect(g).connect(pan).connect(c.destination);
+  const amp=dbToGain(T.level);
+  for(let k=0;k<3;k++){const a=t0+k*0.5;
+    g.gain.setValueAtTime(0,a); g.gain.linearRampToValueAtTime(amp,a+0.03);
+    g.gain.setValueAtTime(amp,a+0.27); g.gain.linearRampToValueAtTime(0,a+0.3);}
+  osc.start(t0); osc.stop(t0+1.4);
+  const delay=(t0-c.currentTime)*1000;
+  [0,1,2].forEach(k=>{setTimeout(()=>$("p"+(k+1)).classList.add("on"),delay+k*500);setTimeout(()=>$("p"+(k+1)).classList.remove("on"),delay+k*500+300)});
+  setTimeout(()=>{setAns(true);$("tHint").textContent="들렸나요? 아주 작게라도 들렸으면 ‘들렸어요’.";},delay+1400);
+}
+$("replay").onclick=present;
+$("yes").onclick=()=>answer(true);
+$("no").onclick=()=>answer(false);
+function answer(heard){
+  T.trials++;
+  if(heard){
+    if(T.prevNo){ T.hits[T.level]=(T.hits[T.level]||0)+1; T.ascHeard.push(T.level);
+      if(T.hits[T.level]>=2) return finishStep(T.level); }
+    if(T.level<=-100) return finishStep(-100);
+    T.level-=10; T.prevNo=false;
+  }else{
+    if(T.level>=-5) return finishStep(0);
+    T.level+=5; T.prevNo=true;
+  }
+  if(T.trials>=24) return finishStep(T.ascHeard.length?Math.min(...T.ascHeard):T.level);
+  present();
+}
+function finishStep(db){
+  const s=T.steps[T.i]; T.res[s.ear][s.f]=db; T.i++;
+  if(T.i<T.steps.length) return startStep();
+  $("tProg").style.width="100%";
+  restoreVol(T.prevVol);
+  store.tests.push({date:today(),ts:Date.now(),vol:N?(store.refVol+"칸"):(store.volNote||""),R:T.res.R,L:T.res.L}); save();
+  $("testRun").hidden=true; $("testDone").hidden=false;
+  $("doneTable").innerHTML=tableFor([store.tests[store.tests.length-1]],true);
+  T=null;
+}
+$("abort").onclick=()=>{if(T)restoreVol(T.prevVol);T=null;$("testRun").hidden=true;$("testSetup").hidden=false;};
+$("goTrain").onclick=()=>{$("testDone").hidden=true;$("testSetup").hidden=false;show("train")};
+
+/* ---------- 치료음 ---------- */
+const latest=()=>store.tests[store.tests.length-1];
+function renderTrain(){
+  const t=latest(); $("noTest").hidden=!!t; $("trainCard").hidden=!t; if(!t||P||NP) return;
+  const fs=SORTED.filter(f=>t.R[f]!=null||t.L[f]!=null);
+  $("freqChips").innerHTML=fs.map(f=>`<label class="chip"><input type="checkbox" id="fc-${f}" value="${f}" checked> <span class="mono">${fmtF(f)}Hz</span></label>`).join("");
+  updTimer(+$("minutes").value*60);
+}
+$("offset").oninput=e=>{
+  const v=+e.target.value; $("offsetVal").textContent=(v>0?"+":"")+v+" dB";
+  if(typeof N!=="undefined"&&N&&NP){ N.setOffset(v); return; }
+  if(!P) return;
+  // 다음 소리 경계부터 새 크기로 다시 예약 (최대 6초 안에 반영)
+  P.off=v;
+  const now=P.c.currentTime, k=Math.max(1,Math.ceil((now-P.start)/STEP)), tb=P.start+k*STEP;
+  [P.lvl.gain,P.osc.frequency,P.pan.pan].forEach(a=>a.cancelScheduledValues(tb+0.001));
+  P.scheduled=k*STEP; P.idx=k; schedule();
+};
+$("minutes").onchange=()=>{if(!P)updTimer(+$("minutes").value*60)};
+function updTimer(sec){sec=Math.max(0,Math.round(sec));$("timer").textContent=String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0")}
+
+let P=null, wakeLock=null;
+const STEP=6; // 한 소리당 초
+$("play").onclick=async()=>{
+  const t=latest(); if(!t) return;
+  const freqs=[...document.querySelectorAll("#freqChips input:checked")].map(i=>+i.value);
+  const pairs=[]; freqs.forEach(f=>["R","L"].forEach(e=>{if(t[e][f]!=null)pairs.push({ear:e,f,db:t[e][f]})}));
+  if(!pairs.length){$("nowPlaying").textContent="주파수를 하나 이상 골라 주세요.";return;}
+  const off=+$("offset").value;
+  if(N){
+    if(!devOk()){$("nowPlaying").textContent="이어폰을 연결한 뒤 다시 눌러 주세요.";return;}
+    const prev=applyRef($("nowPlaying"));
+    $("stopCard").hidden=true;
+    N.startTherapy(JSON.stringify(pairs.map(p=>({ear:p.ear,f:p.f,db:p.db}))),+$("minutes").value,prev,off);
+    $("play").disabled=true; $("stop").disabled=false; pollNative(); return;
+  }
+  const c=ac();
+  const master=c.createGain(); master.gain.value=1;
+  const osc=c.createOscillator(), lvl=c.createGain(), am=c.createGain(), pan=c.createStereoPanner();
+  const lfo=c.createOscillator(), lfoG=c.createGain();
+  lfo.frequency.value=8; lfoG.gain.value=0.5; am.gain.value=0.5; lfo.connect(lfoG).connect(am.gain);
+  lvl.gain.value=0; osc.connect(lvl).connect(am).connect(pan).connect(master);
+  // 화면이 꺼져도 재생이 이어지도록 오디오 요소로 출력
+  let audioEl=null;
+  try{const dest=c.createMediaStreamDestination(); master.connect(dest);
+    audioEl=new Audio(); audioEl.srcObject=dest.stream; await audioEl.play();}
+  catch(e){audioEl=null; master.disconnect(); master.connect(c.destination);}
+  const total=+$("minutes").value*60, start=c.currentTime+0.2;
+  osc.start(start); lfo.start(start);
+  P={c,osc,lfo,lvl,pan,master,audioEl,pairs,off,start,total,scheduled:0,idx:0};
+  schedule();
+  P.timer=setInterval(tick,500);
+  if("mediaSession" in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:"역치 사운드 트레이너",artist:"치료음 재생 중"});navigator.mediaSession.setActionHandler("pause",stopPlay);}catch(e){}}
+  if($("wake").checked&&navigator.wakeLock){try{wakeLock=await navigator.wakeLock.request("screen")}catch(e){}}
+  $("play").disabled=true; $("stop").disabled=false;
+};
+function schedule(){ // 오디오 시계에 3분 앞까지 미리 예약
+  const {c,osc,lvl,pan,pairs,start,total}=P; const off=P.off;
+  const horizon=Math.min(c.currentTime+180,start+total);
+  while(start+P.scheduled<horizon){
+    const t=start+P.scheduled, p=pairs[P.idx%pairs.length];
+    osc.frequency.setValueAtTime(p.f,t); pan.pan.setValueAtTime(p.ear==="R"?1:-1,t);
+    const amp=dbToGain(Math.min(-3,p.db+off));
+    lvl.gain.setValueAtTime(0,t); lvl.gain.linearRampToValueAtTime(amp,t+0.3);
+    lvl.gain.setValueAtTime(amp,t+STEP-0.3); lvl.gain.linearRampToValueAtTime(0,t+STEP);
+    P.scheduled+=STEP; P.idx++;
+  }
+}
+function tick(){
+  const el=P.c.currentTime-P.start;
+  updTimer(P.total-el); $("trProg").style.width=Math.min(100,el/P.total*100)+"%";
+  const p=P.pairs[Math.max(0,Math.floor(el/STEP))%P.pairs.length];
+  $("nowPlaying").innerHTML=`<span class="ear-${p.ear}">${EARNAME[p.ear]}</span> · <span class="mono">${p.f} Hz</span>`;
+  schedule();
+  if(el>=P.total) stopPlay(true);
+}
+function stopPlay(done){
+  if(!P) return;
+  const el=Math.min(P.total,P.c.currentTime-P.start);
+  try{P.osc.stop();P.lfo.stop();P.master.disconnect();}catch(e){}
+  if(P.audioEl){P.audioEl.pause();P.audioEl.srcObject=null;}
+  clearInterval(P.timer);
+  const mins=Math.round(el/60);
+  if(mins>=1){store.sessions.push({date:today(),minutes:mins});save();}
+  P=null; if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}
+  $("play").disabled=false; $("stop").disabled=true;
+  $("nowPlaying").textContent=done===true?"오늘 재생 완료 ("+mins+"분)":(mins>=1?mins+"분 재생하고 정지했어요":"정지했어요");
+  updTimer(+$("minutes").value*60); $("trProg").style.width="0";
+}
+$("stop").onclick=()=>{ if(N){N.stopTherapy();} else stopPlay(false); };
+// 앱: 재생은 백그라운드 서비스가 하고, 화면은 상태만 받아 그림
+let NP=null;
+function pollNative(){
+  if(NP) return; let seen=false, waited=0;
+  NP=setInterval(()=>{
+    let s; try{s=JSON.parse(N.therapyState());}catch(e){return;}
+    if(s.playing){
+      seen=true; updTimer(s.total-s.elapsed); $("trProg").style.width=Math.min(100,s.elapsed/s.total*100)+"%";
+      if(s.ear) $("nowPlaying").innerHTML=`<span class="ear-${s.ear}">${EARNAME[s.ear]}</span> · <span class="mono">${s.f} Hz</span>`;
+      $("play").disabled=true; $("stop").disabled=false;
+    }else if(seen||(waited+=500)>5000){
+      clearInterval(NP); NP=null;
+      const m=Math.round((s.elapsed||0)/60);
+      showLastStop(); mergePending();
+      $("play").disabled=false; $("stop").disabled=true;
+      $("nowPlaying").textContent=s.elapsed>=s.total-1?"오늘 재생 완료 ("+m+"분)":(m>=1?m+"분 재생하고 정지했어요":"정지했어요");
+      updTimer(+$("minutes").value*60); $("trProg").style.width="0";
+    }
+  },500);
+}
+function mergePending(){
+  if(!N) return;
+  try{const arr=JSON.parse(N.takePending()); if(arr.length){store.sessions.push(...arr);save();}}catch(e){}
+  if(!$("p-log").hidden) renderLog();
+}
+// 배터리 최적화 확인
+function checkBattery(){ if(!N||!N.isBatteryExempt) return; try{$("batCard").hidden=N.isBatteryExempt();}catch(e){} }
+$("batBtn").onclick=()=>{ try{N.requestBatteryExempt();}catch(e){} };
+// 지난 재생이 왜 멈췄는지 보여주기
+const STOP={
+  done:["재생 완료","설정한 시간만큼 끝까지 재생했어요."],
+  user:["직접 정지함",""],
+  noisy:["이어폰 연결이 끊겨서 멈췄어요","블루투스 이어폰이 꺼지거나(배터리, 케이스에 넣음) 다른 기기로 넘어가면 이렇게 멈춰요. 스피커로 소리가 새지 않게 일부러 멈춘 거예요."],
+  audio:["소리 출력에 문제가 생겨 멈췄어요","이어폰이 다시 연결되지 않았어요. 이어폰 연결을 확인하고 다시 재생해 주세요."],
+  system:["휴대폰이 재생을 멈췄어요","배터리 설정을 확인해 주세요."],
+  killed:["휴대폰이 앱을 강제로 껐어요","배터리 절약 기능 때문이에요. 위의 '배터리 최적화에서 빼기'를 해 주시면 다음부터는 끝까지 재생돼요. 재생한 시간은 기록에 넣어 두었어요."]
+};
+function showLastStop(){
+  if(!N||!N.takeLastStop) return;
+  let o; try{const s=N.takeLastStop(); if(!s) return; o=JSON.parse(s);}catch(e){return;}
+  const r=STOP[o.reason]||STOP.system;
+  if(o.reason==="user"||o.reason==="done"){$("stopCard").hidden=true;return;}
+  $("stopTitle").textContent=r[0];
+  $("stopMsg").textContent=`${o.total}분 중 ${o.minutes}분 재생했어요. `+r[1];
+  $("stopCard").hidden=false;
+  if(o.reason==="killed"||o.reason==="system"){ $("batCard").hidden=false; checkBattery(); }
+  show("train");
+}
+window.onNativeResume=()=>{
+  if(!N) return;
+  devOk(); checkBattery(); showLastStop(); mergePending();
+  try{ if(JSON.parse(N.therapyState()).playing) pollNative(); }catch(e){}
+};
+initRef(); if(N){checkBattery(); showLastStop(); mergePending(); try{ if(JSON.parse(N.therapyState()).playing) pollNative(); }catch(e){}}
+document.addEventListener("visibilitychange",async()=>{if(P&&!document.hidden&&$("wake").checked&&navigator.wakeLock&&!wakeLock){try{wakeLock=await navigator.wakeLock.request("screen")}catch(e){}}});
+
+/* ---------- 기록 ---------- */
+const SAMPLE=[{date:"예시 1",R:{250:-62,500:-64,1000:-66,2000:-60,3000:-55,4000:-48,6000:-42,8000:-40},L:{250:-60,500:-63,1000:-64,2000:-61,3000:-57,4000:-52,6000:-45,8000:-43}},
+              {date:"예시 2",R:{250:-63,500:-65,1000:-67,2000:-62,3000:-58,4000:-52,6000:-46,8000:-43},L:{250:-61,500:-64,1000:-65,2000:-62,3000:-59,4000:-55,6000:-48,8000:-45}}];
+function tableFor(tests,single){
+  let h="<tr><th>"+(single?"귀":"날짜")+"</th>"+SORTED.map(f=>`<th class="mono">${fmtF(f)}</th>`).join("")+"</tr>";
+  tests.slice().reverse().forEach(t=>["R","L"].forEach(e=>{
+    if(!Object.keys(t[e]||{}).length) return;
+    h+=`<tr><td><span class="ear-${e}">${e==="R"?"●":"✕"}</span> ${single?EARNAME[e]:t.date}</td>`+SORTED.map(f=>`<td class="mono">${t[e][f]??"–"}</td>`).join("")+"</tr>";
+  }));
+  return h;
+}
+function renderLog(){
+  const real=store.tests.length>0, tests=real?store.tests:SAMPLE;
+  $("sampleTag").hidden=real;
+  drawChart(tests[0],tests[tests.length-1]);
+  $("histTable").innerHTML=tableFor(tests)+(real?"":"");
+  const s=store.sessions, total=s.reduce((a,b)=>a+b.minutes,0), days=new Set(s.map(x=>x.date)).size;
+  $("sessSummary").textContent=s.length?`총 ${days}일, ${total}분 재생`:"아직 재생 기록이 없어요. 치료음 탭에서 재생하면 여기에 쌓여요.";
+  const byDay={}; s.forEach(x=>byDay[x.date]=(byDay[x.date]||0)+x.minutes);
+  $("sessTable").innerHTML=Object.keys(byDay).length?"<tr><th>날짜</th><th>재생 시간</th></tr>"+Object.keys(byDay).sort().reverse().slice(0,30).map(d=>`<tr><td class="mono">${d}</td><td class="mono">${byDay[d]}분</td></tr>`).join(""):"";
+}
+function drawChart(first,last){
+  const W=340,H=230,L=40,R=12,Tp=14,B=28, y0=-100,y1=0;
+  const x=i=>L+i*(W-L-R)/(SORTED.length-1);
+  const y=db=>Tp+(db-y0)/(y1-y0)*(H-Tp-B); // 위=작은소리(좋음), 아래=큰소리
+  let s="";
+  for(let d=-100;d<=0;d+=20){s+=`<line x1="${L}" x2="${W-R}" y1="${y(d)}" y2="${y(d)}" stroke="var(--line)"/><text x="${L-6}" y="${y(d)+3}" text-anchor="end">${d}</text>`;}
+  SORTED.forEach((f,i)=>s+=`<line x1="${x(i)}" x2="${x(i)}" y1="${Tp}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${x(i)}" y="${H-B+14}" text-anchor="middle">${fmtF(f)}</text>`);
+  s+=`<text x="${L}" y="${H-2}">Hz</text>`;
+  const line=(t,e,dash)=>{const pts=SORTED.map((f,i)=>t[e][f]!=null?[x(i),y(t[e][f])]:null).filter(Boolean);
+    if(!pts.length) return "";
+    const col=e==="R"?"var(--right)":"var(--left)";
+    let o=`<polyline fill="none" stroke="${col}" stroke-width="${dash?1.2:2}" ${dash?'stroke-dasharray="4 4" opacity=".6"':""} points="${pts.map(p=>p.join(",")).join(" ")}"/>`;
+    if(!dash) pts.forEach(([a,b])=>o+=e==="R"?`<circle cx="${a}" cy="${b}" r="4" fill="var(--surface)" stroke="${col}" stroke-width="2"/>`:`<path d="M${a-4} ${b-4}L${a+4} ${b+4}M${a+4} ${b-4}L${a-4} ${b+4}" stroke="${col}" stroke-width="2"/>`);
+    return o;};
+  if(first!==last){s+=line(first,"R",true)+line(first,"L",true);}
+  s+=line(last,"R",false)+line(last,"L",false);
+  $("chart").innerHTML=s;
+}
+$("delBtn").onclick=()=>{$("delArea").innerHTML='<span class="muted">정말 모두 지울까요? 되돌릴 수 없어요.</span><button class="btn" id="delYes">지우기</button><button class="btn" id="delNo">취소</button>';
+  $("delYes").onclick=()=>{store={tests:[],sessions:[],volNote:store.volNote};save();resetDel();renderLog();};
+  $("delNo").onclick=resetDel;};
+const delHandler=$("delBtn").onclick; function resetDel(){$("delArea").innerHTML='<button class="btn" id="delBtn">모든 기록 지우기</button>';$("delBtn").onclick=delHandler;}
+</script>
+</body>
+</html>
